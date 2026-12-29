@@ -7,7 +7,10 @@ local M = {}
 local function save(journal, state, expected)
   if type(journal) ~= "table" or type(journal.compare_store) ~= "function" then return false end
   local record = {incident=state.incident, attempts=state.attempts, pending=state.pending,
-    revision=state.revision, repair=state.awaiting}
+    revision=state.revision, repair=state.awaiting, recovery_used=state.recovery_used}
+  if state.adopted then
+    record.adopted = {from=state.adopted.from, to=state.adopted.to, at=state.adopted.at}
+  end
   local ok, stored = pcall(journal.compare_store, expected, record)
   return ok and stored == true
 end
@@ -20,7 +23,9 @@ end
 
 function M.advance(journal, state, observation)
   local next_state, proposal = policy.step(state, observation)
-  if proposal and not save(journal, next_state, state.revision) then
+  -- Checkpoint adoption as well as each intent. A lost write or duplicate
+  -- never exposes a proposal. Restart cannot restore an unused attempt.
+  if next_state.revision ~= state.revision and not save(journal, next_state, state.revision) then
     return policy.restart(next_state)
   end
   return next_state, proposal

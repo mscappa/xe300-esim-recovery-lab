@@ -30,10 +30,15 @@ local function run(mode,fault,expect)
       if raw=="link" then return {device=fault=="link" and "eth0" or "wwan0",l3_device=fault=="conflict" and "eth0" or nil} end
       if raw~="card" then return nil end
       local first=fault~="roamless" and not (fault=="switch" and t>=150)
+      if fault=="bounce" then first=t~=150 end
+      if fault=="fallback" or fault=="restored" or fault=="repeat" then
+        first=t>=150 and (fault~="repeat" or t<300)
+      end
       local pair={
         {class=2,iccid=a,state=first and 1 or 0,sp_name="BICS",nk_name="PRIVATE"},
         {class=2,iccid=b,state=first and 0 or 1,sp_name="Roamless"}}
       if fault=="both" then pair[2].state=1 end
+      if fault=="class" and t==150 then pair[1].class=1 end
       if fault=="extra" then pair[3]=pair[2] end
       if fault=="same" then pair[2].iccid=a end
       if fault=="label" then pair[1].sp_name="PRIVATE" end
@@ -83,7 +88,7 @@ local function run(mode,fault,expect)
     if line:find("ping -I wwan0",1,true) then return reply("100% packet loss",1) end
     assert(line:find("--interface 'if!wwan0'",1,true))
     tcp=tcp+1
-    if fault=="healthy" then return reply("0.001",0) end
+    if fault=="healthy" or (fault=="restored" and t>=210) then return reply("0.001",0) end
     return reply("0.000",fault=="probe_error" and 45 or 28)
   end
   local ok,err=pcall(bundle)
@@ -96,7 +101,17 @@ local function run(mode,fault,expect)
   if fault=="label" then assert(log:find("profiles=2 selected_rows=1 active=unknown")) end
   if mode=="inspect" or expect=="preflight_blocked" then assert(at==0 and sdk==0) end
   if expect=="execution disabled" then assert(calls==0) end
-  if expect=="selection_boundary" then
+  if fault=="switch" or fault=="fallback" or fault=="restored" or fault=="repeat" then
+    local direction=fault=="switch" and "eiot to=roamless" or "roamless to=eiot"
+    assert(log:find("OBSERVED adopted from="..direction.." cause=unknown",1,true))
+    if fault=="fallback" then
+      assert(t==810 and log:find("would_select_roamless") and not log:find("would_reconnect"))
+    else
+      assert(not log:find("would_"))
+    end
+  elseif fault=="bounce" or fault=="class" then
+    assert(not log:find("OBSERVED adopted") and not log:find("would_"))
+  elseif expect=="selection_boundary" then
     assert(log:find("+630s ",1,true) and log:find("+930s ",1,true) and log:find("+1230s ",1,true))
     assert(log:find("would_reconnect") and log:find("would_modem_restart"))
     assert(log:find(fault=="roamless" and "would_select_eiot" or "would_select_roamless"))
@@ -115,8 +130,13 @@ run("status","curl","missing_status_client")
 for _,f in ipairs({"both","extra","same","label","sparse","silent","env","large"}) do
   run("status",f,"card_unconfirmed")
 end
-run("watch","switch","independent_card_change")
-run("watch","changed","independent_card_change")
+run("watch","switch","stop=limit")
+run("watch","changed","profile_pair_changed")
+run("watch","class","card_unconfirmed")
+run("watch","bounce","external_change_unconfirmed")
+run("watch-probes","fallback","selection_boundary")
+run("watch-probes","restored","external_data_seen")
+run("watch-probes","repeat","competing_change")
 run("watch","gap","clock_or_gap")
 run("watch","detach","selection_boundary")
 run("watch",nil,"stop=limit")

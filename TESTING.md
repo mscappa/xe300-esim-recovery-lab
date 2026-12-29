@@ -14,9 +14,9 @@ evidence separate when reporting results.
 - [ ] Use a computer with Lua 5.1.5. No router, SIM or account is needed.
 - [ ] Download the [community-testing branch ZIP](https://github.com/mscappa/xe300-esim-recovery-lab/archive/refs/heads/community-testing.zip)
       or check out `community-testing`. Extract it and open a terminal in the project root.
-- [ ] Run `lua -v` and record the version. Run `lua test.lua` and expect 46 passed, 0 failed.
+- [ ] Run `lua -v` and record the version. Run `lua test.lua` and expect 58 passed, 0 failed.
 - [ ] Run `lua scripts/replay-xe300.lua`. Compare the rows below. Times use minutes and seconds.
-- [ ] On the testing branch, run `lua community.lua` and expect 11 scenarios, 0 failures.
+- [ ] On the testing branch, run `lua community.lua` and expect 15 scenarios, 0 failures.
 - [ ] Report the scenario name, expected result, actual result and branch or short commit.
       If a check fails, share the smallest synthetic example you can reproduce.
 
@@ -38,6 +38,12 @@ are simulated. The counts below refer to **profile selections** only.
 | Native recovery | No local repairs and no profile switch |
 | Modem recovers | Stop after modem recovery, no profile switch |
 | External reactivation | Observe Roamless data with unknown session APN, stop without interfering |
+| External EIOT, both fail | Adopt EIOT at 03:00, propose Roamless at 13:00 and one EIOT return at 24:30 |
+
+Guided cases L through O simulate a change at 02:30 confirmed at 03:00.
+Check that a working replacement is left alone, a failed replacement gets
+one recovery, and an independent return to EIOT never causes a duplicate
+request. Both roles are Normal Profiles. Use synthetic data for these cases.
 
 A passing replay cannot show that a modem actually reconnected. If timings
 differ, include the scenario and elapsed values only.

@@ -10,11 +10,14 @@ local cases={
   return_failed=true, contention=true, budget=true, unavailable=true, stale=true,
   backup=true, duplicate=true, switched_no_reply=true, already_roamless=true,
   manual_stop=true, false_positive=true, late_data=true,
+  outside_up=true, outside_restore=true, outside_both=true, outside_revert=true,
+  outside_crash=true, outside_unconfirmed=true, outside_repeat=true,
 }
 
 function M.run(name)
   assert(cases[name],"choose a bundled scenario")
-  local active=name=="already_roamless" and "roamless" or "eiot"
+  local outside=name:match("^outside_")~=nil
+  local active=(outside or name=="already_roamless") and "roamless" or "eiot"
   local saved,completion,change,online
   local trace={}
   local journal={}
@@ -34,6 +37,12 @@ function M.run(name)
     if change then
       active=change
       change=nil
+    end
+    if outside then
+      if n==150 or (name=="outside_revert" and n==870)
+        or (name=="outside_unconfirmed" and n>780) then active="eiot" end
+      if name=="outside_repeat" and n==450 then active="roamless" end
+      online=n<150 or name=="outside_up" or (name=="outside_restore" and n>=870)
     end
     if name=="fallback" and n==1500 then active="eiot" end
     if name=="working" and active=="roamless" and n>=1350 then online=true end
@@ -57,7 +66,10 @@ function M.run(name)
         active~=s.source or saved.pending~=event.would_try or saved.repair~=event.would_repair then
         return stop("intent_mismatch")
       end
-      if name=="power_loss" and saved.revision==3 then
+      if outside then
+        assert(saved.recovery_used and saved.adopted.from=="roamless" and saved.adopted.to=="eiot")
+      end
+      if (name=="power_loss" and saved.revision==3) or name=="outside_crash" then
         s=policy.restart(saved)
         return stop(s.reason)
       end

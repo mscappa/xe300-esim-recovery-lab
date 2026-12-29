@@ -29,6 +29,13 @@ local rows={
   {"manual_stop",two,"operator_stop",1170},
   {"false_positive","","observation_end",3600},
   {"late_data",two,"data_seen_review",1200},
+  {"outside_up","","external_data_seen",180},
+  {"outside_restore","780 roamless","data_seen_review",870,"roamless"},
+  {"outside_both","780 roamless,1470 eiot","eiot_confirmed",1530},
+  {"outside_revert","780 roamless","eiot_confirmed",900},
+  {"outside_crash","","restart_review",780},
+  {"outside_unconfirmed","780 roamless","unconfirmed",960},
+  {"outside_repeat","","competing_change",450,"roamless"},
 }
 for _,case in ipairs(rows) do
   local r=trial.run(case[1])
