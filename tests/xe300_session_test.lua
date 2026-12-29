@@ -6,10 +6,10 @@ local profiles = F.start().profiles
 local function store(fault, at)
   local j = {}
   function j.compare_store(expected, record)
-    if (j.saved and j.saved.attempts) ~= expected then return false end
-    if record.attempts == at and fault == "before" then return false end
+    if (j.saved and j.saved.revision) ~= expected then return false end
+    if record.revision == at and fault == "before" then return false end
     j.saved = record
-    if record.attempts == at and fault == "after" then error("simulated lost acknowledgement") end
+    if record.revision == at and fault == "after" then error("simulated lost acknowledgement") end
     return true
   end
   return j
@@ -19,10 +19,10 @@ return {
   ["checkpoint precedes proposal and stale duplicate cannot advance"] = function(t)
     local j=store()
     local s=session.start("lab1","eiot",profiles,j)
-    for n=0,1170,30 do s=session.advance(j,s,F.sample(n)) end
+    for n=0,1170,30 do s=session.advance(j,s,F.sample(n,"eiot",s)) end
     local next_state, event=session.advance(j,s,F.sample(1200))
     t.eq(event.would_try,"roamless")
-    t.eq(j.saved,{incident="lab1",pending="roamless",attempts=1})
+    t.eq(j.saved,{incident="lab1",pending="roamless",attempts=1,revision=3})
     t.eq(next_state.attempts,1)
     local stale, duplicate=session.advance(j,s,F.sample(1200))
     t.eq(duplicate,nil)
@@ -31,14 +31,14 @@ return {
     t.eq(recovery.restart(j.saved).phase,"hold")
   end,
   ["lost writes and acknowledgements never leak a proposal"] = function(t)
-    for at=0,2 do
+    for at=0,4 do
       for _,fault in ipairs({"before","after"}) do
         local j,count,active=store(fault,at),0,"eiot"
         local s=session.start("lab1",active,profiles,j)
         for n=0,2400,30 do
           local event
-          s,event=session.advance(j,s,F.sample(n,active))
-          if event then active=event.would_try count=count+1 end
+          s,event=session.advance(j,s,F.sample(n,active,s))
+          if event then active=event.would_try or active count=count+1 end
         end
         t.eq(count,math.max(0,at-1))
         t.eq(s.phase,"hold")

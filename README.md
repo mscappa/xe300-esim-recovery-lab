@@ -33,15 +33,53 @@ lua test.lua
 lua scripts/replay-xe300.lua
 ```
 
-Expect **36 passing tests** and nine simulated day-long scenarios. The suite
+Expect **46 passing tests** and twelve simulated day-long scenarios. The suite
 includes 792 single-fault cases within one test. Elapsed times in the replay
 are virtual and begin with the first qualifying failed sample.
 
 ## What to expect
 
+### Recovery sequence
+
+The clock starts at the first qualifying failed sample. These are the
+earliest simulated times, with continuous evidence at 30-second intervals.
+
+| Elapsed | Decision |
+| --- | --- |
+| 0 to 5 min | Leave native retries alone. Observe traffic, IP, LTE registration and cellular-bound probe results. |
+| 5 min | Require 11 qualifying observations. With an IP, both independent TCP targets and ICMP must fail. Without an IP, require LTE detachment. |
+| 10 min | Propose reconnecting the existing data session once on its current profile. |
+| 15 min | If still down, propose one modem-only restart. Never reboot the router. |
+| 20 min or later | If still down, propose enabling the other installed profile. Verify selection, APN evidence, registration and data separately. |
+
+A successful data signal vetoes further escalation. The simulator never
+edits an APN or band mask. A saved APN label does not identify the enabled
+profile or prove the negotiated APN. The replay reports unknown if session
+APN evidence is missing, stale or for a different profile. A confirmed mismatch
+before a local repair requires review.
+
+Each proposal needs two fresh matching card reads, verified eligibility and
+exclusive control. Enabled or unknown card-level Network Backup blocks
+automation. The fixtures explicitly assume both repair capabilities and a
+matching completion report on the next sample. Missing acknowledgments halt
+the incident. Those assumptions still need independent hardware validation.
+A depleted Roamless source can skip local repairs and wait for a funded EIOT
+fallback. An unverified EIOT fallback blocks a trial.
+
+The two local proposals have separate one-use limits. A break in outage
+evidence resets the timer without restoring spent attempts. A simulated
+journal revision advances for each repair and profile proposal. The watch
+phase spaces proposals at least five minutes apart. A failed trial can
+only return to EIOT. If the card already returned, verify it without
+requesting another switch. Confirmation of EIOT ends automation even when
+data is still down. A missing confirmation leaves the result unconfirmed
+and locked for review.
+
+### Example outcomes
+
 | Scenario | Decision under the sample policy |
 | --- | --- |
-| A 14-minute outage or successful data probe | Keep the current profile |
+| A 14-minute outage | One session reconnect proposal, keep the current profile |
 | EIOT remains down for 20 minutes | Propose one Roamless trial |
 | Roamless passes traffic | Stay there and stop switching |
 | Both fail | Return to **EIOT**, verify selection, stop and await manual review |

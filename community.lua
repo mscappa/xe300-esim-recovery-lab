@@ -14,11 +14,13 @@ local function check(name, start, expected, outcome, finished, change)
   local observed, state, active = {}, F.start(start), start
   local stopped
   for t = 0,86400,30 do
-    local sample = F.sample(t,active)
+    local sample = F.sample(t,active,state)
     if change then change(sample,t) end
     local event
     state,event = policy.step(state,sample)
-    if event then
+    if event and event.would_repair then
+      observed[#observed+1] = time(t) .. " " .. event.would_repair
+    elseif event then
       active = event.would_try
       observed[#observed+1] = time(t) .. " " .. active
     end
@@ -37,16 +39,17 @@ local function check(name, start, expected, outcome, finished, change)
   return 0
 end
 
-local first = "20:00 roamless"
+local local_steps = "10:00 reconnect, 15:00 modem_restart"
+local first = local_steps .. ", 20:00 roamless"
 local both = first .. ", 31:30 eiot"
 local failures = 0
 local function run(...) failures = failures + check(...) end
 
 print("XE300 desktop replay | virtual mm:ss | synthetic data")
-run("A. Connection recovers at the threshold","eiot","","data_seen",nil,
+run("A. Connection recovers at the threshold","eiot",local_steps,"data_seen_review",1200,
   function(o,t) if t >= 1200 then o.tcp2=true end end)
 run("B. Both profiles fail","eiot",both,"eiot_confirmed",1950)
-run("C. Start on Roamless","roamless","20:00 eiot","eiot_confirmed",1260)
+run("C. Start on Roamless","roamless",local_steps .. ", 20:00 eiot","eiot_confirmed",1260)
 run("D. Card reverts independently","eiot",first,"eiot_confirmed",1830,
   function(o,t) if t >= 1800 then o.card=F.sample(t,"eiot").card end end)
 run("E. EIOT return never confirms","eiot",both,"unconfirmed",2070,
@@ -56,5 +59,18 @@ run("F. Roamless carries traffic","eiot",first,"data_seen_review",1350,
 run("G. EIOT no longer eligible","eiot",first,"preflight_failed",1860,
   function(o,t) if t >= 1500 then o.plans.eiot.credit_verified=false end end)
 
-print("7 scenarios | " .. failures .. " failures | desktop simulation only")
+run("H. Current session recovers","eiot","10:00 reconnect","data_seen_review",630,
+  function(o,t) o.tcp1=t>=630 end)
+run("I. Network Backup status unknown","eiot","","control_uncertain",0,
+  function(o) o.backup_disabled=nil end)
+run("J. Missing acknowledgment","eiot","10:00 reconnect","repair_uncertain",630,
+  function(o) o.completed=nil end)
+run("K. Roamless re-enabled independently with data","eiot","","unexpected_card",240,
+  function(o,t)
+    o.configured_apn="roamless"
+    o.apn_matches=nil
+    if t>=240 then o.card=F.sample(t,"roamless").card o.tcp1=true end
+  end)
+
+print("11 scenarios | " .. failures .. " failures | desktop simulation only")
 if failures > 0 then os.exit(1) end
