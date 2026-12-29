@@ -85,12 +85,21 @@ Independent confirmation of actual interface routing is still needed.
 lua /tmp/xe300-bench.lua watch-probes
 ```
 
-Read the lines starting with `+` as observations. Read `WHAT-IF` separately.
+The `+` lines show observations. An `OBSERVED adopted` line means two
+readings 30 to 45 seconds apart confirmed a different active role within
+the same Normal Profile pair. The observer discards the counter delta
+across the change. If the new connection works, the preview stops. With
+continuous failure after confirmation, the preview can show a single
+return to the previous role after 10 minutes. A change late in a run may
+leave too little time to see this. A new run starts with no baseline.
+No on-device state is saved. Never induce a change on a live connection.
+
+Read `WHAT-IF` separately.
 The preview uses the same policy, with hypothetical funded plans, clear
 limits, verified APN compatibility, exclusive control, Network Backup off
 and completed local repairs. **None of those assumptions is verified by
 the preview.** A reconnect recommendation around minute 10 and a modem
-restart recommendation around minute 15 do nothing. After at least 20
+restart recommendation around minute 15 do nothing. For an ordinary outage, after at least 20
 minutes of qualifying failures the preview stops at the first proposed
 selection. The first sample establishes a baseline. Real reattachment,
 APN negotiation, rollback and persistence remain untested.
@@ -98,7 +107,8 @@ APN negotiation, rollback and persistence remain untested.
 | Stop or observation | What to do |
 | --- | --- |
 | Mismatch, missing prerequisite, unsupported card or timeout | Stop. Report the category. Don't bypass a check. |
-| `independent_card_change` | Note the last two profile labels and whether the app or another controller was in use. Check the local panel after stopping. |
+| `OBSERVED adopted` | Note the two role names and elapsed time. The origin of the change is unknown. |
+| `profile_pair_changed` or `competing_change` | A different pair or a conflicting change stopped the run. Check the panel after stopping. |
 | `selection_boundary` | Report elapsed time and proposed role. Do not perform the switch. |
 | `review` or `limit` | Preview ended. Note whether known client data agreed with the observations. |
 | Loss of service, conflicting readings or an unexpected change | Stop immediately. Use local access to inspect the spare. Do not retry automatically. |
@@ -129,8 +139,8 @@ lua bench/check.lua
 lua bench/scenarios.lua
 ```
 
-Expect 38 checks against the packaged file with simulated system reads and
-22 recovery scenarios. The simulator keeps an in-memory journal, checks
+Expect 43 checks against the packaged file with simulated system reads and
+29 recovery scenarios. The simulator keeps an in-memory journal, checks
 intent before simulated dispatch, models successful and lost replies,
 and distinguishes selection from working data. The final fallback is EIOT
 once, followed by review. If eligibility, ownership or selection cannot be

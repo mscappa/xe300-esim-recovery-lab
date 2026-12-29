@@ -38,17 +38,48 @@ lua test.lua
 lua scripts/replay-xe300.lua
 ```
 
-Expect **46 passing tests** and twelve simulated day-long scenarios. The suite
+Expect **58 passing tests** and thirteen simulated day-long scenarios. The suite
 includes 792 single-fault cases within one test. Elapsed times in the replay
 are virtual and begin with the first qualifying failed sample.
 
 For the packaged tester and experimental recovery simulation, run
 `lua bench/check.lua` and `lua bench/scenarios.lua` on the desktop. These
-exercise 38 simulated system checks and 22 recovery scenarios.
+exercise 43 simulated system checks and 29 recovery scenarios.
 
 ## What to expect
 
-### Recovery sequence
+### If the active Normal Profile changes independently
+
+This path adapts the upstream [external adoption rule](https://github.com/designorant/gl-esim-autoswitch/blob/9e6f6a5f390716551041980d53ecc3833f32ab8b/src/esim_autoswitch/engine.lua#L78-L89)
+and [one-attempt safeguard](https://github.com/designorant/gl-esim-autoswitch/blob/9e6f6a5f390716551041980d53ecc3833f32ab8b/src/esim_autoswitch/latch.lua).
+Both EIOT/BICS and Roamless must be Normal Profiles (class 2). Neither
+is treated as a class 1 Seed Profile. The two full identifiers stay in
+memory. The event records only the previous role, new role and sample time.
+
+- Start from a recent matching reading. Confirm the new active role twice
+  on the same pair, 30 to 45 seconds apart. Row order is irrelevant. A first
+  reading at startup cannot establish a change or who caused one.
+- Discard the previous outage timer. If the new role passes data, keep it
+  and stop for review. Unknown data resets the clock. A second change,
+  uncertain ownership or a conflicting operation blocks another attempt.
+- For a confirmed change before any local repair, require 21 failed samples
+  over at least 10 fresh minutes. Propose the previous role once, without
+  restarting the modem. The standard 20-minute path below covers ordinary
+  outages with no observed change.
+- Save the adoption and then the spent recovery attempt in separate simulated
+  journal revisions. A lost acknowledgment, stale writer or restart locks
+  the incident. A new manually reviewed simulation is required to rearm.
+- If a Roamless trial also fails, the only remaining proposal is a confirmed
+  return to eligible EIOT. If the card already returned, verify it and stop.
+  A return to EIOT never starts a second trial.
+
+The original eligibility checks still apply. In particular, an expired or
+unverified EIOT plan blocks a trial that depends on it for fallback. If
+Network Backup is enabled or its state is unknown, the recovery policy does
+not authorize switching. The separate read-only preview labels its assumptions.
+No simulation identifies the origin of an external change.
+
+### Ordinary outage sequence
 
 The clock starts at the first qualifying failed sample. These are the
 earliest simulated times, with continuous evidence at 30-second intervals.

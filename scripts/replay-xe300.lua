@@ -5,6 +5,10 @@ local F = require("xe300_fixtures")
 local function show(label, source, change)
   local events, state, repairs = F.run(source, 86400, change)
   local trace = {}
+  if state.adopted then
+    local a=state.adopted
+    trace[1]=string.format("%02d:%02d adopted %s to %s",math.floor(a.at/60),a.at%60,a.from,a.to)
+  end
   for _,e in ipairs(repairs) do
     trace[#trace+1] = string.format("%02d:%02d %s", math.floor(e[1]/60), e[1]%60, e[2])
   end
@@ -19,7 +23,7 @@ local function show(label, source, change)
   if state.review_required then outcome = outcome .. " (stopped for review)" end
   print(string.format("%-28s %-54s %s", label, #trace==0 and "no proposal" or table.concat(trace, ", "), outcome))
 end
-print("Synthetic 24-hour scenarios. Elapsed minutes and seconds from first qualified failure.")
+print("Synthetic 24-hour scenarios. Elapsed minutes and seconds from simulation start.")
 show("14 minutes down", "eiot", function(o,t) o.tcp1=t>=840 end)
 show("Both down from EIOT", "eiot")
 show("Both down from Roamless", "roamless")
@@ -40,4 +44,9 @@ show("External reactivation", "eiot", function(o,t)
   o.configured_apn="roamless"
   o.apn_matches=nil
   if t>=240 then o.card=F.sample(t,"roamless").card o.tcp1=true end
+end)
+
+show("External EIOT, both fail", "roamless", function(o,t)
+  if t<150 then o.tcp1=true
+  elseif t<=780 then o.card=F.sample(t,"eiot").card end
 end)

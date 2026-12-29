@@ -1,9 +1,10 @@
--- Execute only the four bundled suites, from the repository root.
+-- Execute only the five bundled suites, from the repository root.
 package.path = "src/?.lua;tests/?.lua"
 package.cpath = ""
 local suites = {
   "tests/xe300_test.lua", "tests/xe300_replay_test.lua",
   "tests/xe300_recovery_test.lua", "tests/xe300_session_test.lua",
+  "tests/xe300_external_test.lua",
 }
 
 local function sorted_keys(tbl)

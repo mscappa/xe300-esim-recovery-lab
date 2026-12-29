@@ -121,7 +121,7 @@ function M.run(mode,r,emit)
   if mode~="inspect" and mode~="status" and mode~="watch" and mode~="watch-probes" then
     return "unsupported"
   end
-  emit("XE300 bench v1 | execution=disabled | plan, cap and Network Backup unknown")
+  emit("XE300 bench v2 | execution=disabled | plan, cap and Network Backup unknown")
   local match,tools=inventory(r,emit)
   if mode=="inspect" then return "inventory_only" end
   if not match then return "preflight_blocked" end
@@ -133,7 +133,7 @@ function M.run(mode,r,emit)
   local apn=r.query("contexts")
   local found=modem.completed(apn) and apn.out:match('%+CGDCONT:%s*%d+,%s*"[^"]+",%s*"[^"]+"')
   emit("modem=EC25-AF APN_context="..(found and "present" or "unknown").." negotiated_APN=unknown")
-  local first,bytes,ids,state,rev,last
+  local first,bytes,ids,state,rev,last,last_role
   local journal={compare_store=function(expected,record)
     if rev~=expected then return false end
     rev=record.revision
@@ -157,6 +157,9 @@ function M.run(mode,r,emit)
     end
     local done=now(r)
     if not done or done<t or done-t>=30 then return "sample_timeout" end
+    -- A counter delta spanning the switch belongs to neither role reliably.
+    if active ~= last_role then bytes=nil end
+    last_role=active
     local o
     o,bytes=replay.decode(snapshot,bytes)
     emit(string.format("+%ds profiles=%s active=%s LTE=%s IPv4_only=%s RX_growth=%s TCP=%s/%s ICMP=%s",
@@ -168,12 +171,15 @@ function M.run(mode,r,emit)
     if not ids then
       ids=pair
       state=session.start("shadow",active,ids,journal)
-    elseif ids.eiot~=pair.eiot or ids.roamless~=pair.roamless or active~=state.source then
-      return "independent_card_change"
+    elseif ids.eiot~=pair.eiot or ids.roamless~=pair.roamless then
+      return "profile_pair_changed"
     end
     preview(o,state)
-    local event
+    local event,already= nil,state.adopted
     state,event=session.advance(journal,state,o)
+    if state.adopted and not already then
+      emit("OBSERVED adopted from="..state.adopted.from.." to="..state.adopted.to.." cause=unknown")
+    end
     emit("WHAT-IF "..(event and ("would_"..(event.would_repair or "select_"..event.would_try)) or state.reason))
     if event and event.would_try then return "selection_boundary" end
     if state.review_required then return "review" end

@@ -65,12 +65,26 @@ run("I. Network Backup status unknown","eiot","","control_uncertain",0,
   function(o) o.backup_disabled=nil end)
 run("J. Missing acknowledgment","eiot","10:00 reconnect","repair_uncertain",630,
   function(o) o.completed=nil end)
-run("K. Roamless re-enabled independently with data","eiot","","unexpected_card",240,
+run("K. Roamless re-enabled independently with data","eiot","","external_data_seen",270,
   function(o,t)
     o.configured_apn="roamless"
     o.apn_matches=nil
     if t>=240 then o.card=F.sample(t,"roamless").card o.tcp1=true end
   end)
 
-print("11 scenarios | " .. failures .. " failures | desktop simulation only")
+-- Model an external selection at 02:30. Let the card follow proposals
+-- again after the first recovery, unless a second change is injected.
+local function external(o,t)
+  if t<150 then o.traffic=true
+  elseif t<=780 then o.card=F.sample(t,"eiot").card end
+end
+run("L. Working external EIOT stays selected","roamless","","external_data_seen",180,
+  function(o,t) external(o,t) o.tcp1=true end)
+run("M. Recover Roamless once after external EIOT","roamless","13:00 roamless","data_seen_review",870,
+  function(o,t) external(o,t) if t>=870 then o.traffic=true end end)
+run("N. Both fail after external EIOT","roamless","13:00 roamless, 24:30 eiot","eiot_confirmed",1530,external)
+run("O. Card reverts again after recovery","roamless","13:00 roamless","eiot_confirmed",900,
+  function(o,t) external(o,t) if t>=870 then o.card=F.sample(t,"eiot").card end end)
+
+print("15 scenarios | " .. failures .. " failures | desktop simulation only")
 if failures > 0 then os.exit(1) end

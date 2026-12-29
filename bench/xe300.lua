@@ -164,7 +164,7 @@ local esim = require("esim_autoswitch.io.esim")
 local DEFAULT = "eiot"
 local M = { DEFAULT_PROFILE = DEFAULT }
 local FIRST, TRIAL, CONFIRM = 1200, 600, 180
-local SAMPLE, GAP = 30, 45
+local SAMPLE, GAP, EXTERNAL_WAIT = 30, 45, 600
 
 local function finite(n)
   return type(n) == "number" and n >= 0 and n < math.huge
@@ -277,6 +277,7 @@ end
 -- repair and at most two profile selections. A break in outage evidence
 -- restarts observation but cannot replenish either budget.
 local function milestone(s)
+  if s.phase == "external" then return EXTERNAL_WAIT end
   if s.phase == "trial" then return TRIAL end
   if not s.reconnect then return 600, "reconnect" end
   if not s.modem_restart then return 900, "modem_restart" end
@@ -296,6 +297,28 @@ local function inspect(s, o)
   return s.check.data
 end
 
+-- Adapt upstream's "adopted" event and seed recovery latch to a fixed
+-- pair of Normal Profiles. A change says nothing about who initiated it.
+-- A trusted previous reading is essential: startup is not a transition.
+local function observe_change(s, active, now)
+  if not s.observed or now - s.observed > GAP then return hold(s, "no_recent_baseline") end
+  if s.adopted or s.revision > 0 or s.awaiting then return hold(s, "competing_change") end
+  reset(s, "external_seen")
+  s.phase, s.candidate, s.read = "verify_change", active, now
+  return s
+end
+
+local function adopt(s, active, now)
+  if not active or active ~= s.candidate or now - s.read > GAP then
+    return hold(s, "external_change_unconfirmed")
+  end
+  if now - s.read < SAMPLE then return s end
+  s.adopted = {kind="adopted", from=s.source, to=active, at=now}
+  s.phase, s.source, s.candidate = "external", active, nil
+  s.revision = s.revision + 1
+  return reset(s, "adopted")
+end
+
 function M.step(state, o)
   local s = util.deep_copy(state)
   if s.phase == "hold" then return s end
@@ -306,6 +329,7 @@ function M.step(state, o)
     or o.backup_disabled ~= true or o.command_uncertain ~= false then return hold(s, "control_uncertain") end
   if s.last and o.mono - s.last > GAP then
     if s.phase == "confirm" or s.phase == "verify_default" then return hold(s, "confirmation_gap") end
+    if s.phase == "verify_change" or s.phase == "external" then return hold(s, "external_gap") end
     reset(s, "sample_gap")
   end
   s.last = o.mono
@@ -328,7 +352,18 @@ function M.step(state, o)
     if result == "up" then s.data_during_confirmation = true end
     return confirm(s, o)
   end
+  if s.phase == "verify_change" then
+    adopt(s, active, o.mono)
+    if s.phase ~= "external" then return s end
+  elseif s.phase == "watch" and active and active ~= s.source then
+    return observe_change(s, active, o.mono)
+  end
+  if s.phase == "external" and active ~= s.source then
+    return hold(s, active and "competing_change" or "external_card_missing")
+  end
+  if active == s.source then s.observed = o.mono end
   if result == "up" then
+    if s.phase == "external" then return hold(s, "external_data_seen") end
     if s.revision > 0 then return hold(s, "data_seen_review") end
     if o.card ~= nil and active ~= s.source then return hold(s, "unexpected_card") end
     return reset(s, "data_seen")
@@ -365,7 +400,14 @@ function M.step(state, o)
   if o.card == nil then return hold(s, "missing_card") end
   -- A failed trial can only end on the designated default. Never rotate.
   local target = DEFAULT
-  if s.phase == "watch" and s.source == DEFAULT then target = "roamless" end
+  if s.phase == "external" then
+    -- Only the previously observed role is a recovery target. A trial may
+    -- still make one safety return to EIOT, never another recovery cycle.
+    if s.recovery_used or s.attempts ~= 0 then return hold(s, "recovery_spent") end
+    target = s.adopted.from
+  elseif s.phase == "watch" and s.source == DEFAULT then
+    target = "roamless"
+  end
   if not ready(o, target) then return hold(s, "preflight_failed") end
   if repair and not usable(o.plans[s.source], o.wall) then
     -- A depleted Roamless plan cannot be repaired by resetting a modem.
@@ -392,6 +434,7 @@ function M.step(state, o)
   if s.attempts >= 2 or (s.attempts == 1 and target ~= DEFAULT) then
     return hold(s, "attempt_limit")
   end
+  if s.phase == "external" then s.recovery_used = true end
   s.revision = s.revision + 1
   s.attempts, s.phase, s.pending, s.sent = s.attempts + 1, "confirm", target, o.mono
   reset(s, "proposal")
@@ -411,7 +454,10 @@ local M = {}
 local function save(journal, state, expected)
   if type(journal) ~= "table" or type(journal.compare_store) ~= "function" then return false end
   local record = {incident=state.incident, attempts=state.attempts, pending=state.pending,
-    revision=state.revision, repair=state.awaiting}
+    revision=state.revision, repair=state.awaiting, recovery_used=state.recovery_used}
+  if state.adopted then
+    record.adopted = {from=state.adopted.from, to=state.adopted.to, at=state.adopted.at}
+  end
   local ok, stored = pcall(journal.compare_store, expected, record)
   return ok and stored == true
 end
@@ -424,7 +470,9 @@ end
 
 function M.advance(journal, state, observation)
   local next_state, proposal = policy.step(state, observation)
-  if proposal and not save(journal, next_state, state.revision) then
+  -- Checkpoint adoption as well as each intent. A lost write or duplicate
+  -- never exposes a proposal. Restart cannot restore an unused attempt.
+  if next_state.revision ~= state.revision and not save(journal, next_state, state.revision) then
     return policy.restart(next_state)
   end
   return next_state, proposal
@@ -761,7 +809,7 @@ function M.run(mode,r,emit)
   if mode~="inspect" and mode~="status" and mode~="watch" and mode~="watch-probes" then
     return "unsupported"
   end
-  emit("XE300 bench v1 | execution=disabled | plan, cap and Network Backup unknown")
+  emit("XE300 bench v2 | execution=disabled | plan, cap and Network Backup unknown")
   local match,tools=inventory(r,emit)
   if mode=="inspect" then return "inventory_only" end
   if not match then return "preflight_blocked" end
@@ -773,7 +821,7 @@ function M.run(mode,r,emit)
   local apn=r.query("contexts")
   local found=modem.completed(apn) and apn.out:match('%+CGDCONT:%s*%d+,%s*"[^"]+",%s*"[^"]+"')
   emit("modem=EC25-AF APN_context="..(found and "present" or "unknown").." negotiated_APN=unknown")
-  local first,bytes,ids,state,rev,last
+  local first,bytes,ids,state,rev,last,last_role
   local journal={compare_store=function(expected,record)
     if rev~=expected then return false end
     rev=record.revision
@@ -797,6 +845,9 @@ function M.run(mode,r,emit)
     end
     local done=now(r)
     if not done or done<t or done-t>=30 then return "sample_timeout" end
+    -- A counter delta spanning the switch belongs to neither role reliably.
+    if active ~= last_role then bytes=nil end
+    last_role=active
     local o
     o,bytes=replay.decode(snapshot,bytes)
     emit(string.format("+%ds profiles=%s active=%s LTE=%s IPv4_only=%s RX_growth=%s TCP=%s/%s ICMP=%s",
@@ -808,12 +859,15 @@ function M.run(mode,r,emit)
     if not ids then
       ids=pair
       state=session.start("shadow",active,ids,journal)
-    elseif ids.eiot~=pair.eiot or ids.roamless~=pair.roamless or active~=state.source then
-      return "independent_card_change"
+    elseif ids.eiot~=pair.eiot or ids.roamless~=pair.roamless then
+      return "profile_pair_changed"
     end
     preview(o,state)
-    local event
+    local event,already= nil,state.adopted
     state,event=session.advance(journal,state,o)
+    if state.adopted and not already then
+      emit("OBSERVED adopted from="..state.adopted.from.." to="..state.adopted.to.." cause=unknown")
+    end
     emit("WHAT-IF "..(event and ("would_"..(event.would_repair or "select_"..event.would_try)) or state.reason))
     if event and event.would_try then return "selection_boundary" end
     if state.review_required then return "review" end
