@@ -4,15 +4,20 @@ Can the original **GL.iNet Puli GL-XE300** recover from a cellular outage
 without repeatedly switching profiles? This Lua project simulates that decision
 for an EC25-AF modem, firmware 4.3.31 and two profiles on one EIOTCLUB V3 card.
 
-**Desktop simulation only.** The code reads bundled fixtures. It has no installer,
-network client, modem commands or eSIM activation interface. No hardware test
-has established that the router can perform these transitions offline.
+**Recovery execution is disabled.** The [spare-router guide](BENCH.md)
+covers the [single-file observer](bench/xe300.lua). It reads live status only
+when explicitly invoked. Optional probes use metered internet. The preview
+stops before any profile switch. The recovery experiments run on synthetic
+hardware and no device results have been verified yet.
 
 ## Help test it
 
 - **Have five minutes and a computer?** Use the [community-testing branch](https://github.com/mscappa/xe300-esim-recovery-lab/tree/community-testing)
   for guided scenarios. You only need a local Lua interpreter.
-- **Own a Puli?** The [testing checklist](TESTING.md) asks about behavior you've
+- **Have a spare original Puli?** Start with [inventory and status](BENCH.md).
+  Compare the selected profile with the local panel. Report any independent
+  profile change and your known Network Backup setting.
+- **Rely on your Puli?** The [testing checklist](TESTING.md) asks about behavior you've
   already seen. The main questions are whether the card changes profiles by
   itself and whether data returns without an APN edit or reboot.
 - **Reviewing code?** Start with the [decision logic](src/esim_autoswitch/xe300_recovery.lua)
@@ -22,7 +27,7 @@ has established that the router can perform these transitions offline.
 Please skip live experiments on any connection you rely on. Never submit
 real identifiers, device exports, screenshots, access links or credentials.
 
-## Run locally
+## Desktop tests
 
 Download and extract the branch ZIP, or clone the repository. From its root
 with Lua 5.1.5, run the two commands below. If your executable is called
@@ -36,6 +41,10 @@ lua scripts/replay-xe300.lua
 Expect **46 passing tests** and twelve simulated day-long scenarios. The suite
 includes 792 single-fault cases within one test. Elapsed times in the replay
 are virtual and begin with the first qualifying failed sample.
+
+For the packaged tester and experimental recovery simulation, run
+`lua bench/check.lua` and `lua bench/scenarios.lua` on the desktop. These
+exercise 38 simulated system checks and 22 recovery scenarios.
 
 ## What to expect
 
