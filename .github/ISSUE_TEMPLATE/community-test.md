@@ -1,6 +1,6 @@
 ---
 name: Community test report
-about: Share a desktop replay result or an existing router observation
+about: Share one sanitized spare-router observation, simulation or past incident
 title: "[Test] "
 ---
 
@@ -8,7 +8,18 @@ title: "[Test] "
 No screenshots, logs, identifiers, IP addresses, QR codes, configuration files,
 credentials, remote links, location or account details.
 
-- [ ] I used synthetic data or an existing observation and removed identifying details.
+- [ ] I reviewed the details below and removed all identifiers.
+
+### Spare-router tester (skip if unused)
+
+- Branch and short commit, mode, and stop category
+- Original XE300, EC25-AF, 4.3.31 and USB match (yes, no or unknown)
+- Missing tool names only
+- Number of profiles, selected role and agreement with the local panel
+- LTE state, RX growth and probe category (yes, no, unknown or skipped)
+- Any independent change, Network Backup setting and other app activity
+- First unexpected WHAT-IF step and approximate elapsed time
+- Any unintended effect? Stop testing if yes. Describe it without logs.
 
 ### Desktop replay
 

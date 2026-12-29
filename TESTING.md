@@ -1,6 +1,11 @@
 # Community testing checklist
 
-Choose either track. A desktop replay checks the decision logic. Existing
+For **spare hardware only**, follow the [observer guide](BENCH.md).
+For the desktop fault matrix, run `lua bench/check.lua` and
+`lua bench/scenarios.lua`. Neither test needs a device. The options
+below are also suitable for owners who depend on their router.
+
+A desktop replay checks the decision logic. Existing
 hardware observations help us judge its assumptions. Keep the two kinds of
 evidence separate when reporting results.
 
@@ -39,7 +44,7 @@ differ, include the scenario and elapsed values only.
 
 ## B. Owner observations
 
-**No changes requested.** Use what you already know or can see in normal
+**Existing observations only for this track.** Use what you already know or can see in normal
 status pages. Do not interrupt service, activate a profile, change APNs,
 enable remote access, install anything or induce an outage for this checklist.
 Use “unknown” when the answer would require testing.
