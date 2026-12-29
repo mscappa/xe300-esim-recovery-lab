@@ -21,8 +21,9 @@ local function replay(change)
     change(r,t)
     local o,e
     o,bytes = decoder.decode(r,bytes)
+    o.completed = F.sample(t,"eiot",s).completed
     s,e = policy.step(s,o)
-    if e then return t end
+    if e and e.would_try then return t end
   end
   return nil
 end

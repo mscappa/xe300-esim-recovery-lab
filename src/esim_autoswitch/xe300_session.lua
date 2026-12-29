@@ -1,12 +1,13 @@
 -- Offline incident protocol. A mock journal must atomically insert a new
--- incident or advance its exact expected attempt number. No OS store or
+-- incident or advance its exact expected revision. No OS store or
 -- actuator exists here. Never persist a profile identifier in the journal.
 local policy = require("esim_autoswitch.xe300_recovery")
 local M = {}
 
 local function save(journal, state, expected)
   if type(journal) ~= "table" or type(journal.compare_store) ~= "function" then return false end
-  local record = {incident=state.incident, attempts=state.attempts, pending=state.pending}
+  local record = {incident=state.incident, attempts=state.attempts, pending=state.pending,
+    revision=state.revision, repair=state.awaiting}
   local ok, stored = pcall(journal.compare_store, expected, record)
   return ok and stored == true
 end
@@ -19,7 +20,7 @@ end
 
 function M.advance(journal, state, observation)
   local next_state, proposal = policy.step(state, observation)
-  if proposal and not save(journal, next_state, state.attempts) then
+  if proposal and not save(journal, next_state, state.revision) then
     return policy.restart(next_state)
   end
   return next_state, proposal
